@@ -53,15 +53,7 @@ Hippy 团队为 AI 提供以下知识来源：
     会集成 Hippy 的知识库信息（iwiki）和 Hippy 框架源码信息（Deepwiki）,
     会根据回答的问题类型来给出针对性的解答。建议涉及到 Hippy 框架相关的问题，都可以配置。
 
-```json
-    "hippy-mcp": {
-          "timeout": 60,
-          "url": "https://hippy.woa.com/mcp",
-          "headers": {
-            "X-Rtx-Username": "<自己的企业微信名>"
-          }
-    }
-```
+    接入地址和身份凭证只通过内网渠道发放（企微搜索「端框架小助手」）。
 
 （2）Deepwiki MCP
     deepwiki 会提供针对 Hippy 框架源码的解答，如果项目工作区没有引入 Hippy 源码，建议添加 Deepwiki mcp。
@@ -97,16 +89,7 @@ CodeBuddy 内网版可以单独添加官方 Hippy 知识库，其他大部分配
 （1）Hippy MCP
     会集成 Hippy 的知识库信息（iwiki）和Hippy框架源码信息（Deepwiki）, 会根据回答的问题类型来给出针对性的解答，建议涉及到Hippy框架相关的问题，都可以配置。
 
-```json
-"hippy-mcp": {
-    "timeout": 60,
-    "type": "streamableHttp",
-    "url": "https://hippy.woa.com/mcp",
-    "headers": {
-        "X-Rtx-Username": "<自己的企业微信名>"
-    }
-}
-```
+    接入地址和身份凭证只通过内网渠道发放（企微搜索「端框架小助手」）。
 
 （2）Deepwiki MCP
     deepwiki 会提供针对hippy框架源码的解答，如果项目工作区没有引入Hippy源码，建议添加 Deepwiki mcp。
@@ -127,7 +110,7 @@ CodeBuddy 内网版可以单独添加官方 Hippy 知识库，其他大部分配
 
 1. **Knot 智能体**
 
-    [Knot 智能体](https://knot.woa.com/chat?web_key=8292b4273a9549d8bbefa5ddb699cdca)
+    内网入口通过企微「端框架小助手」获取。
 
     <img src="ai/img/knot_agent.png"  width="50%">
     <br>
