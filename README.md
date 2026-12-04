@@ -185,3 +185,13 @@ Hippy is [Apache-2.0 licensed](./LICENSE).
 [Hippy Eco-System](https://github.com/hippy-contrib)
 
 [Taitank Layout Engine](https://github.com/Tencent/Taitank)
+
+
+#### 版本兼容性说明（HarmonyOS）
+
+- 适配平台：HarmonyOS NEXT / OpenHarmony。
+- 最低兼容 API：API 12（HarmonyOS 5.0 / SDK 5.0.0 及以上）。
+- 编译要求：需使用 DevEco Studio 6.0 及以上版本。
+- 实现形态：基于 ArkTS / 原生鸿蒙能力，兼容 API 12 及以上版本。
+
+> 本说明依据仓库现有信息补充，未改动任何源码与对外 API。
