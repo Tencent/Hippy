@@ -287,7 +287,7 @@ void TextMeasurer::AddText(HippyValueObjectType &propMap, float density, bool is
   uint32_t color = 0xff000000; // 颜色默认值，绘制时必须有颜色设置
   if (GetPropValue(propMap, HRNodeProps::COLOR, propValue)) {
     auto uintValue = HippyValue2Uint(propValue);
-    color = uintValue > 0 ? uintValue : color;
+    color = uintValue;
   }
   OH_Drawing_SetTextStyleColor(txtStyle, color);
 
