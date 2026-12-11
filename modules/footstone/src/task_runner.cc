@@ -70,7 +70,7 @@ void TaskRunner::Clear() {
   {
     std::lock_guard<std::mutex> lock(idle_mutex_);
     while (!idle_task_queue_.empty()) {
-      delayed_task_queue_.pop();
+      idle_task_queue_.pop();
     }
   }
 }

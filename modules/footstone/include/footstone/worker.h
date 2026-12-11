@@ -20,6 +20,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <list>
 #include <map>
 #include <mutex>
@@ -141,7 +142,7 @@ class Worker {
    *    不同TaskRunner切换的开销越大，则每个task从加入到执行的延迟可能就越大。
    */
   bool is_schedulable_;
-  uint32_t reuse_count_;
+  std::atomic<uint32_t> reuse_count_;
   uint32_t group_id_;
   std::unique_ptr<Driver> driver_;
 };

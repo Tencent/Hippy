@@ -136,6 +136,7 @@ public class NativeRenderer extends Renderer implements NativeRender, NativeRend
     private ExecutorService mBackgroundExecutor;
     @Nullable
     private ImageLoaderAdapter mImageLoader;
+    private volatile boolean mDestroyed = false;
 
     public enum FCPBatchState {
         WATCHING,
@@ -315,6 +316,7 @@ public class NativeRenderer extends Renderer implements NativeRender, NativeRend
 
     @Override
     public void destroy() {
+        mDestroyed = true;
         if (mBackgroundExecutor != null) {
             if (!mBackgroundExecutor.isShutdown()) {
                 mBackgroundExecutor.shutdown();
@@ -448,6 +450,9 @@ public class NativeRenderer extends Renderer implements NativeRender, NativeRend
     @Override
     public void dispatchEvent(int rootId, int nodeId, @NonNull String eventName,
             @Nullable Object params, boolean useCapture, boolean useBubble, EventType eventType) {
+        if (mDestroyed) {
+            return;
+        }
         // Because the native(C++) DOM use lowercase names, convert to lowercase here before call JNI.
         String lowerCaseEventName = eventName.toLowerCase();
         // Compatible with events prefixed with on in old version
@@ -598,7 +603,11 @@ public class NativeRenderer extends Renderer implements NativeRender, NativeRend
             // The task of creating render nodes will not be executed until batch end,
             // so we can pre create view, reduce render time by creating in parallel.
             final UITaskExecutor task = getMassTaskExecutor(createViewTaskList);
-            UIThreadUtils.runOnUiThread(task::exec);
+            UIThreadUtils.runOnUiThread(() -> {
+                if (!mDestroyed) {
+                    task.exec();
+                }
+            });
         }
     }
 
@@ -840,9 +849,11 @@ public class NativeRenderer extends Renderer implements NativeRender, NativeRend
                         mRenderProvider.getInstanceId());
         // Because call ui function will not follow with end batch,
         // can be directly post to the UI thread do execution.
-        UIThreadUtils.runOnUiThread(
-                () -> mRenderManager.dispatchUIFunction(rootId, nodeId, functionName, params,
-                        promise));
+        UIThreadUtils.runOnUiThread(() -> {
+            if (!mDestroyed) {
+                mRenderManager.dispatchUIFunction(rootId, nodeId, functionName, params, promise);
+            }
+        });
     }
 
     @Override
@@ -893,6 +904,9 @@ public class NativeRenderer extends Renderer implements NativeRender, NativeRend
     }
 
     private void addUITask(@NonNull UITaskExecutor task) throws NativeRenderException {
+        if (mDestroyed) {
+            return;
+        }
         try {
             // It is generally preferable to use add here, just focus the exception
             // when add failed, don't need to handle the return value.
@@ -908,8 +922,19 @@ public class NativeRenderer extends Renderer implements NativeRender, NativeRend
     }
 
     private void executeUITask() {
+        if (mDestroyed) {
+            mUITaskQueue.clear();
+            return;
+        }
         final int size = mUITaskQueue.size();
+        if (size <= 0) {
+            return;
+        }
         UIThreadUtils.runOnUiThread(() -> {
+            if (mDestroyed) {
+                mUITaskQueue.clear();
+                return;
+            }
             //long start = System.currentTimeMillis();
             int count = size;
             while (count > 0) {

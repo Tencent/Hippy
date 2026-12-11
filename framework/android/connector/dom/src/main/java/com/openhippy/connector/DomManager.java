@@ -23,6 +23,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 
 @SuppressWarnings("JavaJniMissingFunction")
 public class DomManager implements Connector {
@@ -30,18 +33,36 @@ public class DomManager implements Connector {
     private final int mInstanceId;
     private final int mGroupId;
     private static final Map<Integer, List<Integer>> sDomManagerGroup = new HashMap<>();
+    private static final ExecutorService sDestroyExecutor = Executors.newSingleThreadExecutor(
+            new ThreadFactory() {
+                @Override
+                public Thread newThread(@NonNull Runnable r) {
+                    Thread thread = new Thread(r, "hippy-dom-destroy");
+                    thread.setDaemon(true);
+                    return thread;
+                }
+            });
 
     public DomManager(int groupId) {
-        int shareDomId = DomManager.getDomIdFromGroup(groupId);
-        mInstanceId = createDomManager(groupId, shareDomId);
-        mGroupId = groupId;
-        addDomManagerToGroup();
+        synchronized (sDomManagerGroup) {
+            int shareDomId = getDomIdFromGroupNoLock(groupId);
+            mInstanceId = createDomManager(groupId, shareDomId);
+            mGroupId = groupId;
+            addDomManagerToGroupNoLock();
+        }
     }
 
     @Override
     public void destroy() {
-        destroyDomManager(mInstanceId);
-        removeDomManagerFromGroup();
+        synchronized (sDomManagerGroup) {
+            removeDomManagerFromGroupNoLock();
+        }
+        sDestroyExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                destroyDomManager(mInstanceId);
+            }
+        });
     }
 
     @Override
@@ -50,6 +71,12 @@ public class DomManager implements Connector {
     }
 
     public static int getDomIdFromGroup(int groupId) {
+        synchronized (sDomManagerGroup) {
+            return getDomIdFromGroupNoLock(groupId);
+        }
+    }
+
+    private static int getDomIdFromGroupNoLock(int groupId) {
         List<Integer> group = sDomManagerGroup.get(groupId);
         if (group == null || group.isEmpty()) {
             return -1;
@@ -57,18 +84,21 @@ public class DomManager implements Connector {
         return group.get(0);
     }
 
-    private void removeDomManagerFromGroup() {
+    private void removeDomManagerFromGroupNoLock() {
         List<Integer> group = sDomManagerGroup.get(mGroupId);
         if (group != null) {
             try {
                 group.remove(Integer.valueOf(mInstanceId));
+                if (group.isEmpty()) {
+                    sDomManagerGroup.remove(mGroupId);
+                }
             } catch (Exception e) {
                 e.printStackTrace();
             }
         }
     }
 
-    private void addDomManagerToGroup() {
+    private void addDomManagerToGroupNoLock() {
         if (mGroupId < 0) {
             return;
         }
