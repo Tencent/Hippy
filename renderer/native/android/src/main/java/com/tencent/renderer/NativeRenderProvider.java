@@ -54,6 +54,7 @@ public class NativeRenderProvider {
     @Nullable
     private SafeHeapWriter mSafeHeapWriter;
     private int mInstanceId;
+    private volatile boolean mDestroyed = false;
 
     public NativeRenderProvider(@NonNull NativeRenderDelegate renderDelegate) {
         mRenderDelegateRef = new WeakReference<>(renderDelegate);
@@ -74,6 +75,7 @@ public class NativeRenderProvider {
     }
 
     public void destroy() {
+        mDestroyed = true;
         mDeserializer.getStringTable().release();
     }
 
@@ -131,6 +133,9 @@ public class NativeRenderProvider {
     @CalledByNative
     @SuppressWarnings("unused")
     public void createNode(int rootId, byte[] buffer) {
+        if (mDestroyed) {
+            return;
+        }
         NativeRenderDelegate renderDelegate = mRenderDelegateRef.get();
         if (renderDelegate != null) {
             try {
@@ -151,6 +156,9 @@ public class NativeRenderProvider {
     @CalledByNative
     @SuppressWarnings("unused")
     public void updateNode(int rootId, byte[] buffer) {
+        if (mDestroyed) {
+            return;
+        }
         NativeRenderDelegate renderDelegate = mRenderDelegateRef.get();
         if (renderDelegate != null) {
             try {
@@ -171,6 +179,9 @@ public class NativeRenderProvider {
     @CalledByNative
     @SuppressWarnings("unused")
     public void deleteNode(int rootId, int[] ids) {
+        if (mDestroyed) {
+            return;
+        }
         NativeRenderDelegate renderDelegate = mRenderDelegateRef.get();
         if (renderDelegate != null) {
             try {
@@ -196,6 +207,9 @@ public class NativeRenderProvider {
     @CalledByNative
     @SuppressWarnings("unused")
     public void moveNode(int rootId, int[] ids, int newPid, int oldPid, int insertIndex) {
+        if (mDestroyed) {
+            return;
+        }
         NativeRenderDelegate renderDelegate = mRenderDelegateRef.get();
         if (renderDelegate != null) {
             try {
@@ -218,6 +232,9 @@ public class NativeRenderProvider {
     @CalledByNative
     @SuppressWarnings("unused")
     public void moveNode(int rootId, byte[] buffer) {
+        if (mDestroyed) {
+            return;
+        }
         NativeRenderDelegate renderDelegate = mRenderDelegateRef.get();
         if (renderDelegate != null) {
             try {
@@ -238,6 +255,9 @@ public class NativeRenderProvider {
     @CalledByNative
     @SuppressWarnings("unused")
     public void updateLayout(int rootId, byte[] buffer) {
+        if (mDestroyed) {
+            return;
+        }
         NativeRenderDelegate renderDelegate = mRenderDelegateRef.get();
         if (renderDelegate != null) {
             try {
@@ -258,6 +278,9 @@ public class NativeRenderProvider {
     @CalledByNative
     @SuppressWarnings("unused")
     public void updateEventListener(int rootId, byte[] buffer) {
+        if (mDestroyed) {
+            return;
+        }
         NativeRenderDelegate renderDelegate = mRenderDelegateRef.get();
         if (renderDelegate != null) {
             try {
@@ -284,6 +307,9 @@ public class NativeRenderProvider {
     @SuppressWarnings("unused")
     public long measure(int rootId, int nodeId, float width, int widthMode, float height,
             int heightMode) {
+        if (mDestroyed) {
+            return 0;
+        }
         NativeRenderDelegate renderDelegate = mRenderDelegateRef.get();
         if (renderDelegate != null) {
             return renderDelegate.measure(rootId, nodeId, width, widthMode, height, heightMode);
@@ -304,6 +330,9 @@ public class NativeRenderProvider {
     @SuppressWarnings("unused")
     public void callUIFunction(int rootId, int nodeId, long callbackId, String functionName,
             byte[] buffer) {
+        if (mDestroyed) {
+            return;
+        }
         NativeRenderDelegate renderDelegate = mRenderDelegateRef.get();
         if (renderDelegate != null) {
             try {
@@ -323,6 +352,9 @@ public class NativeRenderProvider {
     @CalledByNative
     @SuppressWarnings("unused")
     public void endBatch(int rootId) {
+        if (mDestroyed) {
+            return;
+        }
         NativeRenderDelegate renderDelegate = mRenderDelegateRef.get();
         if (renderDelegate != null) {
             try {
@@ -334,10 +366,16 @@ public class NativeRenderProvider {
     }
 
     public void onSizeChanged(int rootId, int width, int height) {
+        if (mDestroyed) {
+            return;
+        }
         updateRootSize(mInstanceId, rootId, PixelUtil.px2dp(width), PixelUtil.px2dp(height));
     }
 
     public void onSizeChanged(int rootId, int nodeId, int width, int height, boolean isSync) {
+        if (mDestroyed) {
+            return;
+        }
         updateNodeSize(mInstanceId, rootId, nodeId, PixelUtil.px2dp(width), PixelUtil.px2dp(height),
                 isSync);
     }
@@ -354,6 +392,9 @@ public class NativeRenderProvider {
      */
     public void doPromiseCallBack(final int result, final long callbackId, @NonNull final String functionName,
             final int rootId, final int nodeId, @Nullable final Object params) {
+        if (mDestroyed) {
+            return;
+        }
         if (UIThreadUtils.isOnUiThread()) {
             doPromiseCallBackImpl(result, callbackId, functionName, rootId, nodeId, params);
         } else {
@@ -365,6 +406,9 @@ public class NativeRenderProvider {
     @MainThread
     private void doPromiseCallBackImpl(int result, long callbackId, @NonNull String functionName,
             int rootId, int nodeId, @Nullable Object params) {
+        if (mDestroyed) {
+            return;
+        }
         byte[] bytes = null;
         int offset = 0;
         int length = 0;
@@ -389,6 +433,9 @@ public class NativeRenderProvider {
 
     public void dispatchEvent(final int rootId, final int nodeId, @NonNull final String eventName,
             @Nullable final Object params, final boolean useCapture, final boolean useBubble) {
+        if (mDestroyed) {
+            return;
+        }
         if (UIThreadUtils.isOnUiThread()) {
             dispatchEventImpl(rootId, nodeId, eventName, params, useCapture, useBubble);
         } else {
@@ -399,6 +446,9 @@ public class NativeRenderProvider {
 
     private void dispatchEventImpl(int rootId, int nodeId, @NonNull String eventName,
             @Nullable Object params, boolean useCapture, boolean useBubble) {
+        if (mDestroyed) {
+            return;
+        }
         byte[] bytes = null;
         int offset = 0;
         int length = 0;
