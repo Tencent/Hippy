@@ -232,6 +232,14 @@ class Scope : public std::enable_shared_from_this<Scope> {
     engine->SaveWeakCallbackWrapper(wrapper_.get(), std::move(wrapper));
   }
 
+  inline void ReleaseWeakCallbackWrapper(WeakCallbackWrapper* wrapper) {
+    auto engine = engine_.lock();
+    if (!engine || !wrapper) {
+      return;
+    }
+    engine->ReleaseWeakCallbackWrapper(wrapper_.get(), wrapper);
+  }
+
   inline std::shared_ptr<ModuleBase> GetModuleObject(const std::string& module_name) {
     return module_object_map_[module_name];
   }
@@ -424,9 +432,7 @@ class Scope : public std::enable_shared_from_this<Scope> {
         return;
       }
       info.SetData(ret.get());
-#ifdef __OHOS__
       context->SetReceiverData(receiver, ret.get());
-#endif
       // FOOTSTONE_DLOG(INFO) << "hippy gc, holder map insert, class_tp: " << class_template << ", " << class_template->name << ", obj: " << ret.get();
       class_template->holder_map.insert({ret.get(), ret});
       FOOTSTONE_CHECK(context);
@@ -443,6 +449,7 @@ class Scope : public std::enable_shared_from_this<Scope> {
           holder_map.erase(it);
         }
       }, class_template);
+      weak_callback_wrapper->scope = scope;
 
       auto engine = scope->GetEngine().lock();
       FOOTSTONE_CHECK(engine);

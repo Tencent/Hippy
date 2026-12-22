@@ -22,7 +22,10 @@
 
 #include "driver/napi/v8/v8_ctx.h"
 
+#include <vector>
+
 #include "driver/base/js_value_wrapper.h"
+#include "driver/scope.h"
 #include "driver/napi/v8/v8_ctx_value.h"
 #include "driver/napi/v8/v8_class_definition.h"
 #include "driver/napi/v8/v8_try_catch.h"
@@ -151,6 +154,48 @@ static void InvokeJsCallback(const v8::FunctionCallbackInfo<v8::Value>& info) {
   info.GetReturnValue().Set(ret_value->global_value_);
 }
 
+namespace {
+
+struct V8WeakHandle {
+  v8::Global<v8::Value> handle;
+  WeakCallbackWrapper* wrapper = nullptr;
+  void* internal_data = nullptr;
+  V8Ctx* ctx = nullptr;
+  bool cancelled = false;
+  bool first_pass_done = false;
+};
+
+void InvokeWeakCallbackSecondPass(const v8::WeakCallbackInfo<V8WeakHandle>& info) {
+  auto* weak_handle = info.GetParameter();
+  if (!weak_handle) {
+    return;
+  }
+  if (!weak_handle->cancelled && weak_handle->wrapper && weak_handle->wrapper->callback) {
+    auto* wrapper = weak_handle->wrapper;
+    wrapper->callback(wrapper->data, weak_handle->internal_data);
+    auto scope = wrapper->scope.lock();
+    if (scope) {
+      scope->ReleaseWeakCallbackWrapper(wrapper);
+    }
+  }
+  if (weak_handle->ctx) {
+    weak_handle->ctx->weak_handles_.erase(weak_handle);
+  }
+  delete weak_handle;
+}
+
+void InvokeWeakCallbackFirstPass(const v8::WeakCallbackInfo<V8WeakHandle>& info) {
+  auto* weak_handle = info.GetParameter();
+  if (!weak_handle) {
+    return;
+  }
+  weak_handle->handle.Reset();
+  weak_handle->first_pass_done = true;
+  info.SetSecondPassCallback(InvokeWeakCallbackSecondPass);
+}
+
+}  // namespace
+
 V8Ctx::V8Ctx(v8::Isolate* isolate) : isolate_(isolate) {
     v8::HandleScope handle_scope(isolate);
     v8::Local<v8::ObjectTemplate> global = v8::ObjectTemplate::New(isolate);
@@ -161,6 +206,36 @@ V8Ctx::V8Ctx(v8::Isolate* isolate) : isolate_(isolate) {
 
     global_persistent_.Reset(isolate, global);
     context_persistent_.Reset(isolate, context);
+}
+
+V8Ctx::~V8Ctx() {
+  InvalidFinalizeCallback();
+  for (auto* handle_ptr : weak_handles_) {
+    auto* weak_handle = reinterpret_cast<V8WeakHandle*>(handle_ptr);
+    weak_handle->ctx = nullptr;
+  }
+  weak_handles_.clear();
+  context_persistent_.Reset();
+  global_persistent_.Reset();
+}
+
+void V8Ctx::InvalidFinalizeCallback() {
+  finalize_callback_invalid_ = true;
+  std::vector<V8WeakHandle*> pending_delete;
+  pending_delete.reserve(weak_handles_.size());
+  for (auto* handle_ptr : weak_handles_) {
+    auto* weak_handle = reinterpret_cast<V8WeakHandle*>(handle_ptr);
+    weak_handle->cancelled = true;
+    weak_handle->wrapper = nullptr;
+    if (!weak_handle->first_pass_done) {
+      weak_handle->handle.Reset();
+      pending_delete.push_back(weak_handle);
+    }
+  }
+  for (auto* weak_handle : pending_delete) {
+    weak_handles_.erase(weak_handle);
+    delete weak_handle;
+  }
 }
 
 v8::Local<v8::FunctionTemplate> V8Ctx::CreateTemplate(const std::unique_ptr<FunctionWrapper>& wrapper) {
@@ -1515,22 +1590,47 @@ bool V8Ctx::GetByteBuffer(const std::shared_ptr<CtxValue>& value,
   return true;
 }
 
+void V8Ctx::SetReceiverData(std::shared_ptr<CtxValue> value, void* data) {
+  if (!value || !data) {
+    return;
+  }
+  v8::HandleScope handle_scope(isolate_);
+  auto context = context_persistent_.Get(isolate_);
+  v8::Context::Scope context_scope(context);
+  auto ctx_value = std::static_pointer_cast<V8CtxValue>(value);
+  auto handle_value = v8::Local<v8::Value>::New(isolate_, ctx_value->global_value_);
+  if (handle_value.IsEmpty() || !handle_value->IsObject()) {
+    return;
+  }
+  auto handle_object = v8::Local<v8::Object>::Cast(handle_value);
+  if (handle_object->InternalFieldCount() > 0) {
+    handle_object->SetInternalField(kExternalIndex, v8::External::New(isolate_, data));
+  }
+}
+
 void  V8Ctx::SetWeak(std::shared_ptr<CtxValue> value,
                      const std::unique_ptr<WeakCallbackWrapper>& wrapper) {
+  if (finalize_callback_invalid_ || !wrapper) {
+    return;
+  }
   v8::HandleScope handle_scope(isolate_);
   auto context = context_persistent_.Get(isolate_);
   v8::Context::Scope context_scope(context);
   auto ctx_value = std::static_pointer_cast<V8CtxValue>(value);
   auto handle_value = v8::Local<v8::Value>::New(isolate_, ctx_value->global_value_);
   auto handle_object = v8::Local<v8::Object>::Cast(handle_value);
-  v8::Global<v8::Value> weak(isolate_, handle_object);
-  weak.SetWeak(reinterpret_cast<void*>(wrapper.get()), [](const v8::WeakCallbackInfo<void>& info) {
-    info.SetSecondPassCallback([](const v8::WeakCallbackInfo<void>& info) {
-      auto wrapper = reinterpret_cast<WeakCallbackWrapper*>(info.GetParameter());
-      auto internal = info.GetInternalField(kExternalIndex);
-      wrapper->callback(wrapper->data, internal);
-    });
-  }, v8::WeakCallbackType::kParameter);
+  auto* weak_handle = new V8WeakHandle();
+  weak_handle->wrapper = wrapper.get();
+  weak_handle->ctx = this;
+  if (handle_object->InternalFieldCount() > 0) {
+    auto internal_value = handle_object->GetInternalField(kExternalIndex);
+    if (!internal_value.IsEmpty() && internal_value->IsExternal()) {
+      weak_handle->internal_data = internal_value.As<v8::External>()->Value();
+    }
+  }
+  weak_handle->handle.Reset(isolate_, handle_object);
+  weak_handle->handle.SetWeak(weak_handle, InvokeWeakCallbackFirstPass, v8::WeakCallbackType::kParameter);
+  weak_handles_.insert(weak_handle);
 }
 
 void V8Ctx::SetWeak(std::shared_ptr <CtxValue> value,
