@@ -26,6 +26,7 @@
 #include <set>
 
 #include "driver/base/js_value_wrapper.h"
+#include "driver/scope.h"
 #include "driver/napi/jsh/jsh_ctx_value.h"
 #include "driver/napi/jsh/jsh_class_definition.h"
 #include "driver/napi/jsh/jsh_try_catch.h"
@@ -1544,6 +1545,10 @@ void JSH_Finalize(JSVM_Env env, void* finalizeData, void* finalizeHint) {
   // FOOTSTONE_DLOG(INFO) << "hippy gc, finalize, class_tp: " << wrapper->data << ", obj: " << finalizeHint;
   
   wrapper->callback(wrapper->data, finalizeHint);
+  auto scope = wrapper->scope.lock();
+  if (scope) {
+    scope->ReleaseWeakCallbackWrapper(wrapper);
+  }
 }
 
 void JSHCtx::SetWeak(std::shared_ptr<CtxValue> value,

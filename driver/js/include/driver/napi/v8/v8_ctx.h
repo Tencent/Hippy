@@ -22,6 +22,8 @@
 
 #pragma once
 
+#include <unordered_set>
+
 #include "footstone/logging.h"
 #include "footstone/string_view.h"
 #include "driver/base/js_value_wrapper.h"
@@ -45,11 +47,7 @@ class V8Ctx : public Ctx {
   using unicode_string_view = footstone::string_view;
 
   explicit V8Ctx(v8::Isolate* isolate);
-
-  ~V8Ctx() {
-    context_persistent_.Reset();
-    global_persistent_.Reset();
-  }
+  ~V8Ctx() override;
 
   virtual std::shared_ptr<CtxValue> DefineProxy(const std::unique_ptr<FunctionWrapper>& constructor_wrapper) override;
 
@@ -176,6 +174,8 @@ class V8Ctx : public Ctx {
                        const std::unique_ptr<WeakCallbackWrapper>& wrapper) override;
   virtual void SetWeak(std::shared_ptr<CtxValue> value,
                        std::unique_ptr<WeakCallbackWrapper>&& wrapper) override;
+  void InvalidFinalizeCallback() override;
+  void SetReceiverData(std::shared_ptr<CtxValue> value, void* data) override;
 
   virtual std::shared_ptr<CtxValue> GetPropertyNames(const std::shared_ptr<CtxValue>& value);
   virtual std::shared_ptr<CtxValue> GetOwnPropertyNames(const std::shared_ptr<CtxValue>& value);
@@ -196,6 +196,8 @@ class V8Ctx : public Ctx {
   v8::Persistent<v8::Context> context_persistent_;
   std::unordered_map<void*, void*> func_external_data_map_;
   std::unordered_map<string_view, std::shared_ptr<V8ClassDefinition>> template_map_;
+  std::unordered_set<void*> weak_handles_;
+  bool finalize_callback_invalid_ = false;
 
  private:
   v8::Local<v8::FunctionTemplate> CreateTemplate(const std::unique_ptr<FunctionWrapper>& wrapper);
