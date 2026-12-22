@@ -121,11 +121,15 @@ void Engine::ClearFunctionWrapper(void* key) {
 }
 
 void Engine::SaveWeakCallbackWrapper(void* key, std::unique_ptr<WeakCallbackWrapper> wrapper) {
+  auto* wrapper_ptr = wrapper.get();
+  weak_callback_holder_map_[key][wrapper_ptr] = std::move(wrapper);
+}
+
+void Engine::ReleaseWeakCallbackWrapper(void* key, WeakCallbackWrapper* wrapper) {
   auto it = weak_callback_holder_map_.find(key);
-  if (it == weak_callback_holder_map_.end()) {
-    weak_callback_holder_map_[key] = std::vector<std::unique_ptr<WeakCallbackWrapper>>{};
+  if (it != weak_callback_holder_map_.end()) {
+    it->second.erase(wrapper);
   }
-  weak_callback_holder_map_[key].push_back(std::move(wrapper));
 }
 
 void Engine::ClearWeakCallbackWrapper(void* key) {

@@ -24,6 +24,7 @@
 
 #include <memory>
 #include <mutex>
+#include <unordered_map>
 #include <vector>
 
 #include "driver/base/common.h"
@@ -65,6 +66,7 @@ class Engine: public std::enable_shared_from_this<Engine> {
   void SaveFunctionWrapper(void* key, std::unique_ptr<FunctionWrapper> wrapper);
   void ClearFunctionWrapper(void* key);
   void SaveWeakCallbackWrapper(void* key, std::unique_ptr<WeakCallbackWrapper> wrapper);
+  void ReleaseWeakCallbackWrapper(void* key, WeakCallbackWrapper* wrapper);
   void ClearWeakCallbackWrapper(void* key);
 
   inline std::shared_ptr<VM> GetVM() { return vm_; }
@@ -77,7 +79,7 @@ class Engine: public std::enable_shared_from_this<Engine> {
   std::shared_ptr<TaskRunner> js_runner_;
   std::unordered_map<void*, std::unordered_map<string_view, std::any>> class_template_holder_map_;
   std::unordered_map<void*, std::vector<std::unique_ptr<FunctionWrapper>>> function_wrapper_holder_map_;
-  std::unordered_map<void*, std::vector<std::unique_ptr<WeakCallbackWrapper>>> weak_callback_holder_map_;
+  std::unordered_map<void*, std::unordered_map<WeakCallbackWrapper*, std::unique_ptr<WeakCallbackWrapper>>> weak_callback_holder_map_;
   std::shared_ptr<VM> vm_;
 };
 

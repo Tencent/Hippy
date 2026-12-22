@@ -133,6 +133,9 @@ Scope::Scope(std::weak_ptr<Engine> engine,
 
 Scope::~Scope() {
   FOOTSTONE_DLOG(INFO) << "~Scope";
+  if (context_) {
+    context_->InvalidFinalizeCallback();
+  }
   context_ = nullptr;
   auto engine = engine_.lock();
   FOOTSTONE_DCHECK(engine);
