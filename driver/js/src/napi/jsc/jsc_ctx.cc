@@ -21,6 +21,7 @@
  */
 
 #include "driver/napi/jsc/jsc_ctx.h"
+#include "driver/scope.h"
 #include "footstone/logging.h"
 #include "footstone/string_view_utils.h"
 #include "driver/napi/jsc/jsc_ctx_value.h"
@@ -292,6 +293,10 @@ std::shared_ptr<CtxValue> JSCCtx::DefineClass(const string_view& name,
       auto& object_data_map = constructor_data->object_data_map;
       wrapper->callback(wrapper->data, object_data_map[object]);
       object_data_map.erase(object);
+      auto scope = wrapper->scope.lock();
+      if (scope) {
+        scope->ReleaseWeakCallbackWrapper(wrapper);
+      }
     }
   };
   class_definition.hasInstance = [](JSContextRef ctx, JSObjectRef constructor, JSValueRef instance, JSValueRef* exception) -> bool {

@@ -39,6 +39,7 @@
 
 namespace hippy {
 inline namespace driver {
+class Scope;
 inline namespace napi {
 
 enum PropertyAttribute {
@@ -75,6 +76,7 @@ class WeakCallbackWrapper {
 
   WeakCallback callback;
   void* data;
+  std::weak_ptr<hippy::Scope> scope;
 };
 
 class CtxValue;
@@ -221,6 +223,8 @@ class Ctx {
   virtual std::shared_ptr<ClassDefinition> GetClassDefinition(const string_view& name) = 0;
   virtual void SetWeak(std::shared_ptr<CtxValue> value,
                        const std::unique_ptr<WeakCallbackWrapper>& wrapper) = 0;
+  virtual void InvalidFinalizeCallback() {}
+  virtual void SetReceiverData(std::shared_ptr<CtxValue> value, void* data) {}
 };
 
 }

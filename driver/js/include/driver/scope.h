@@ -215,6 +215,14 @@ class Scope : public std::enable_shared_from_this<Scope> {
     engine->SaveWeakCallbackWrapper(wrapper_.get(), std::move(wrapper));
   }
 
+  inline void ReleaseWeakCallbackWrapper(WeakCallbackWrapper* wrapper) {
+    auto engine = engine_.lock();
+    if (!engine || !wrapper) {
+      return;
+    }
+    engine->ReleaseWeakCallbackWrapper(wrapper_.get(), wrapper);
+  }
+
   inline std::shared_ptr<ModuleBase> GetModuleObject(const std::string& module_name) {
     return module_object_map_[module_name];
   }
@@ -366,16 +374,21 @@ class Scope : public std::enable_shared_from_this<Scope> {
         return;
       }
       info.SetData(ret.get());
+      context->SetReceiverData(receiver, ret.get());
       class_template->holder_map.insert({ret.get(), ret});
       FOOTSTONE_CHECK(context);
       auto weak_callback_wrapper = std::make_unique<WeakCallbackWrapper>([](void* callback_data, void* internal_data) {
         auto class_template = reinterpret_cast<ClassTemplate<T>*>(callback_data);
+        if (!class_template || !internal_data) {
+          return;
+        }
         auto& holder_map = class_template->holder_map;
         auto it = holder_map.find(internal_data);
         if (it != holder_map.end()) {
           holder_map.erase(it);
         }
       }, class_template);
+      weak_callback_wrapper->scope = scope;
       context->SetWeak(receiver, weak_callback_wrapper);
       scope->SaveWeakCallbackWrapper(std::move(weak_callback_wrapper));
       info.GetReturnValue()->Set(receiver);
