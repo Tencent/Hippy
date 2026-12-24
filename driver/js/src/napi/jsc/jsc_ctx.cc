@@ -287,16 +287,25 @@ std::shared_ptr<CtxValue> JSCCtx::DefineClass(const string_view& name,
       return;
     }
     auto constructor_data = reinterpret_cast<ConstructorData*>(private_data);
-    auto weak_callback_wrapper = constructor_data->weak_callback_wrapper;
-    if (weak_callback_wrapper) {
-      auto wrapper = reinterpret_cast<WeakCallbackWrapper*>(weak_callback_wrapper);
-      auto& object_data_map = constructor_data->object_data_map;
-      wrapper->callback(wrapper->data, object_data_map[object]);
-      object_data_map.erase(object);
-      auto scope = wrapper->scope.lock();
-      if (scope) {
-        scope->ReleaseWeakCallbackWrapper(wrapper);
-      }
+    auto& weak_callback_map = constructor_data->weak_callback_map;
+    auto weak_it = weak_callback_map.find(object);
+    if (weak_it == weak_callback_map.end() || !weak_it->second) {
+      return;
+    }
+    auto wrapper = reinterpret_cast<WeakCallbackWrapper*>(weak_it->second);
+    weak_callback_map.erase(weak_it);
+    auto& object_data_map = constructor_data->object_data_map;
+    auto object_data_it = object_data_map.find(object);
+    void* object_data = object_data_it != object_data_map.end() ? object_data_it->second : nullptr;
+    if (object_data_it != object_data_map.end()) {
+      object_data_map.erase(object_data_it);
+    }
+    if (wrapper->callback) {
+      wrapper->callback(wrapper->data, object_data);
+    }
+    auto scope = wrapper->scope.lock();
+    if (scope) {
+      scope->ReleaseWeakCallbackWrapper(wrapper);
     }
   };
   class_definition.hasInstance = [](JSContextRef ctx, JSObjectRef constructor, JSValueRef instance, JSValueRef* exception) -> bool {
@@ -1253,10 +1262,20 @@ bool JSCCtx::GetByteBuffer(const std::shared_ptr<CtxValue>& value,
 
 void JSCCtx::SetWeak(std::shared_ptr<CtxValue> value, const std::unique_ptr<WeakCallbackWrapper>& wrapper) {
   auto private_data = GetPrivateData(value);
-  if (private_data) {
-    auto constructor_data = reinterpret_cast<ConstructorData*>(private_data);
-    constructor_data->weak_callback_wrapper = wrapper.get();
+  if (!private_data) {
+    return;
   }
+  auto constructor_data = reinterpret_cast<ConstructorData*>(private_data);
+  auto object_value = std::static_pointer_cast<JSCCtxValue>(value);
+  JSValueRef exception = nullptr;
+  auto object_ref = JSValueToObject(context_, object_value->value_, &exception);
+  if (exception || !object_ref) {
+    if (exception) {
+      SetException(std::make_shared<JSCCtxValue>(context_, exception));
+    }
+    return;
+  }
+  constructor_data->weak_callback_map[object_ref] = wrapper.get();
 }
 
 }  // namespace napi

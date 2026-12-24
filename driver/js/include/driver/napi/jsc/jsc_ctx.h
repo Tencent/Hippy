@@ -55,10 +55,15 @@ class JSCCtxValue;
 struct ConstructorData {
   void* function_wrapper;
   std::shared_ptr<JSCCtxValue> prototype;
-  void* weak_callback_wrapper;
   JSClassRef class_ref;
   std::unordered_map<JSObjectRef, void*> object_data_map;
-  ConstructorData(void* func_wrapper, std::shared_ptr<JSCCtxValue>prototype, JSClassRef ref): function_wrapper(func_wrapper), prototype(prototype), weak_callback_wrapper(nullptr), class_ref(ref), object_data_map({}) {}
+  std::unordered_map<JSObjectRef, void*> weak_callback_map;
+  ConstructorData(void* func_wrapper, std::shared_ptr<JSCCtxValue>prototype, JSClassRef ref)
+      : function_wrapper(func_wrapper),
+        prototype(prototype),
+        class_ref(ref),
+        object_data_map({}),
+        weak_callback_map({}) {}
   ~ConstructorData() {
     JSClassRelease(class_ref);
   }
