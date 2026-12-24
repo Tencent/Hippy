@@ -142,13 +142,6 @@ static void InvokeJsCallback(const v8::FunctionCallbackInfo<v8::Value>& info) {
     auto internal_data = cb_info.GetData();
     if (internal_data) {
       holder->SetInternalField(kExternalIndex, v8::External::New(isolate, internal_data));
-      auto prototype = thiz->GetPrototype();
-      if (!prototype.IsEmpty()) {
-        auto prototype_object = v8::Local<v8::Object>::Cast(prototype);
-        if (prototype_object->InternalFieldCount() > 0) {
-          prototype_object->SetInternalField(kExternalIndex, v8::External::New(isolate, internal_data));
-        }
-      }
     }
   }
   info.GetReturnValue().Set(ret_value->global_value_);
